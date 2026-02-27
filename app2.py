@@ -1,3 +1,4 @@
+
 import gradio as gr
 import pandas as pd
 import numpy as np
@@ -6,6 +7,8 @@ import pdfplumber
 import matplotlib.pyplot as plt
 import datetime
 import os
+from llm_agent import generate_insights as generate_llm_insights
+
 import warnings
 import threading
 import webbrowser
@@ -511,7 +514,9 @@ def generate_pdf_report(user_data, df, dashboard_figs=None):
         df = calculate_scores(df)
         forecast_results = forecast_sales(df)
 
-        pdf_path = f"/tmp/{user_data.get('company_name', 'Company')}_report.pdf".replace(" ", "_")
+        # pdf_path = os.path.join(os.getcwd(), "report.pdf").replace(" ", "_")
+        company = user_data.get("company_name", "Company").replace(" ", "_")
+        pdf_path = os.path.join(os.getcwd(), f"{company}_report.pdf")
 
         with PdfPages(pdf_path) as pdf:
             # Cover page
@@ -1102,6 +1107,45 @@ with gr.Blocks(
     box-shadow: 0 0 18px rgba(59,130,246,0.4);
 }
 
+.llm-card {
+    background: linear-gradient(145deg, #0f172a, #020617);
+    border-radius: 16px;
+    padding: 25px;
+    border: 1px solid rgba(59,130,246,0.4);
+    box-shadow: 0 0 25px rgba(59,130,246,0.2);
+    animation: fadeIn 0.5s ease;
+}
+
+.llm-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #38bdf8;
+    margin-bottom: 15px;
+}
+
+.llm-section {
+    margin-top: 18px;
+}
+
+.llm-section-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #facc15;
+    margin-bottom: 8px;
+}
+
+.llm-bullet {
+    margin-left: 15px;
+    color: #e2e8f0;
+    margin-bottom: 6px;
+}
+
+.llm-footer {
+    margin-top: 15px;
+    color: #22c55e;
+    font-weight: 600;
+}
+
 
 """
 ) as demo:
@@ -1546,28 +1590,7 @@ with gr.Blocks(
             gr.update(visible=(step == 5)),   # step5_col
         ]
 
-   
-    # def handle_login(mobile):
 
-    #         profile = get_user_profile(mobile)
-
-    #         if profile:
-
-    #             return (
-    #                 f"✅ Welcome back, {profile['full_name']}",
-    #                 profile,
-    #                 5,                      # go to step 5
-    #                 *update_visibility(5)
-    #             )
-
-    #         else:
-
-    #             return (
-    #                 "❌ User not found. Please register.",
-    #                 {},
-    #                 -1,
-    #                 *update_visibility(-1)
-    #             )
 
     def handle_login(mobile):
 
@@ -1797,14 +1820,51 @@ with gr.Blocks(
                 gr.update(visible=False)
             )
 
-    def open_dashboard():
-        def run():
-          run_dash()
+    # def open_dashboard():
+    #     def run():
+    #       run_dash()
 
-        threading.Thread(target=run, daemon=True).start()
-        webbrowser.open("http://127.0.0.1:8050")
-        return 5, *update_visibility(5)
-    
+    #     threading.Thread(target=run, daemon=True).start()
+    #     webbrowser.open("http://127.0.0.1:8050")
+    #     return 5, *update_visibility(5)
+
+    import threading
+    import webbrowser
+
+    # Keep track of the server state
+    DASH_STARTED = False
+
+    # def open_dashboard():
+    #     global DASH_STARTED
+        
+    #     if not DASH_STARTED:
+    #         def run():
+    #             # Assuming run_dash() starts your Dash/Flask server
+    #             run_dash()
+
+    #         thread = threading.Thread(target=run, daemon=True)
+    #         thread.start()
+    #         DASH_STARTED = True
+    #         print("Dash server started.")
+    #     else:
+    #         print("Dash server is already running.")
+
+    #     # Always open the browser or refresh the tab
+    #     webbrowser.open("http://127.0.0.1:8050")
+        
+    #     # Return your Gradio component updates
+    #     return 5, *update_visibility(5)
+    def open_dashboard():
+            global DASH_STARTED
+
+            if not DASH_STARTED:
+                def run():
+                    run_dash()
+
+                threading.Thread(target=run, daemon=True).start()
+                DASH_STARTED = True
+
+            return 5, *update_visibility(5)
 
     def analyze_data(user_data, consent, file):
             # Clear previous messages/outputs before analysis
@@ -1851,6 +1911,21 @@ with gr.Blocks(
                     method='multi'
                 )
 
+                # ===============================
+                # LLM CSV INSIGHTS (Gemma Model)
+                # ===============================
+
+                print("Generating LLM insights from CSV...")
+
+                temp_csv = "uploaded_data.csv"
+
+                df.to_csv(temp_csv, index=False)
+
+                llm_insights = generate_llm_insights(temp_csv)
+
+                print("LLM insights generated")
+
+
                 print(f"Table '{table_name}' replaced successfully in Supabase.")
 
 
@@ -1891,9 +1966,9 @@ with gr.Blocks(
                 print(f"Processing file with {len(df)} rows and {len(df.columns)} columns")
 
                 # Generate insights
-                insights, error_msg, forecast_data = generate_insights(user_data, df)
-                if error_msg:
-                    return (f"❌ {error_msg}", gr.update(value="", visible=True), *initial_output_updates[1:])
+                # insights, error_msg, forecast_data = generate_insights(user_data, df)
+                # if error_msg:
+                    # return (f"❌ {error_msg}", gr.update(value="", visible=True), *initial_output_updates[1:])
 
                 print("Insights generated successfully")
 
@@ -1913,12 +1988,21 @@ with gr.Blocks(
                 else:
                     print(f"PDF generated at: {pdf_path}")
 
+                # return (
+                #     insights if insights else "✅ Analysis completed successfully",
+                #     pdf_path,
+                #     gr.update(visible=True),
+                #     gr.update(value="", visible=False) # Clear upload_message
+                # )
+                final_insights = llm_insights
+
                 return (
-                    insights if insights else "✅ Analysis completed successfully",
+                    final_insights,
                     pdf_path,
                     gr.update(visible=True),
-                    gr.update(value="", visible=False) # Clear upload_message
+                    gr.update(value="", visible=False)
                 )
+
 
             except Exception as e:
                 import traceback
@@ -2004,7 +2088,11 @@ with gr.Blocks(
         step3_col,
         step4_col,
         step5_col
-    ])
+    ]).then(
+    None,
+    None,
+    js="() => window.open('http://127.0.0.1:8050','_blank')"
+    )
 
 
     quick_login_btn.click(
@@ -2056,3 +2144,5 @@ with gr.Blocks(
 # python -m venv venv
 # venv\Scripts\activate
 # pip install gradio pandas numpy matplotlib sqlalchemy psycopg2-binary scikit-learn prophet openpyxl
+# pip install langchain-openai plotly
+# pip install gradio pandas numpy matplotlib sqlalchemy psycopg2-binary scikit-learn prophet openpyxl pdfplumber langchain langchain-openai openai python-dotenv dash
